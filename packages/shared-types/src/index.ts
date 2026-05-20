@@ -243,6 +243,7 @@ export interface StockItemDTO {
   retailValue: number
   expectedGrossProfit: number
   lowStockThreshold: number
+  isLowStock?: boolean
   syncStatus: 'QUEUED' | 'PENDING' | 'SYNCED' | 'FAILED'
   updatedAt: string
 }
@@ -492,6 +493,26 @@ export interface SupplierDTO {
   note?: string
   createdAt: string
   updatedAt: string
+}
+
+export interface SupplierStockLinkDTO {
+  id: string
+  supplierId: string
+  stockItemId: string
+  isPreferred: boolean
+  lastCostPrice?: number | null
+  note?: string | null
+  createdAt: string
+  updatedAt: string
+  supplier?: Pick<SupplierDTO, 'id' | 'name' | 'phoneNumber'>
+  stockItem?: Pick<StockItemDTO, 'id' | 'itemName' | 'quantity' | 'unitName' | 'lowStockThreshold' | 'costPrice' | 'unitPrice' | 'isLowStock'>
+}
+
+export interface LinkSupplierStockDTO {
+  stockItemId: string
+  isPreferred?: boolean
+  lastCostPrice?: number | null
+  note?: string
 }
 
 export interface UpdateSupplierDTO {

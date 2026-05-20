@@ -1,16 +1,17 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { v4 as uuidv4 } from 'uuid'
 import { suppliersApi } from '@/api/suppliers.api'
 import { db, type LocalSupplier } from '@/db'
 import { isNetworkReachable } from '@/services/networkHealth'
 import { getInitialSyncStatus } from '@/services/syncStatus'
 import { syncEngine } from '@/services/syncEngine'
-import type { CreateSupplierDTO, CursorPaginatedResponse, SupplierDTO } from '@tradebook/shared-types'
+import type { CreateSupplierDTO, CursorPaginatedResponse, SupplierDTO, UpdateSupplierDTO } from '@tradebook/shared-types'
 
 export const supplierKeys = {
   all: ['suppliers'] as const,
   lists: () => [...supplierKeys.all, 'list'] as const,
   list: (filters: object) => [...supplierKeys.lists(), filters] as const,
+  stockLinks: (supplierId: string) => [...supplierKeys.all, 'stock-links', supplierId] as const,
 }
 
 const PAGE_SIZE = 20
@@ -124,6 +125,65 @@ export const useDeleteSupplier = () => {
     onSuccess: async (_result, id) => {
       await db.suppliers.delete(id)
       queryClient.invalidateQueries({ queryKey: supplierKeys.lists() })
+    },
+  })
+}
+
+export const useUpdateSupplier = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: UpdateSupplierDTO }) => {
+      const now = new Date().toISOString()
+
+      await db.suppliers.update(id, {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.phoneNumber !== undefined ? { phoneNumber: data.phoneNumber } : {}),
+        ...(data.itemCategory !== undefined ? { itemCategory: data.itemCategory } : {}),
+        ...(data.note !== undefined ? { note: data.note } : {}),
+        updatedAt: now,
+        syncStatus: isNetworkReachable() ? 'PENDING' : 'QUEUED',
+      })
+
+      if (isNetworkReachable()) {
+        await suppliersApi.update(id, data)
+        await db.suppliers.update(id, { syncStatus: 'SYNCED' })
+      }
+
+      return { id, ...data }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: supplierKeys.lists() })
+    },
+  })
+}
+
+export const useSupplierStockLinks = (supplierId?: string) => {
+  return useQuery({
+    queryKey: supplierKeys.stockLinks(supplierId ?? ''),
+    queryFn: () => suppliersApi.listStockLinks(supplierId!),
+    enabled: Boolean(supplierId) && isNetworkReachable(),
+    staleTime: 60_000,
+  })
+}
+
+export const useLinkSupplierStockItem = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ supplierId, stockItemId, isPreferred }: { supplierId: string; stockItemId: string; isPreferred?: boolean }) =>
+      suppliersApi.linkStockItem(supplierId, { stockItemId, isPreferred }),
+    onSuccess: (_link, variables) => {
+      queryClient.invalidateQueries({ queryKey: supplierKeys.stockLinks(variables.supplierId) })
+    },
+  })
+}
+
+export const useUnlinkSupplierStockItem = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ supplierId, stockItemId }: { supplierId: string; stockItemId: string }) =>
+      suppliersApi.unlinkStockItem(supplierId, stockItemId),
+    onSuccess: (_result, variables) => {
+      queryClient.invalidateQueries({ queryKey: supplierKeys.stockLinks(variables.supplierId) })
     },
   })
 }

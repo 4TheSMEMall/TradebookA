@@ -15,6 +15,13 @@ export const updateSupplierSchema = z.object({
   note: z.string().max(300).optional(),
 })
 
+export const linkSupplierStockSchema = z.object({
+  stockItemId: z.string().uuid(),
+  isPreferred: z.boolean().optional().default(false),
+  lastCostPrice: z.number().nonnegative().multipleOf(0.01).nullable().optional(),
+  note: z.string().max(300).optional(),
+})
+
 export const listSuppliersQuerySchema = z.object({
   cursor: z.string().datetime().optional(),
   pageSize: z.string().optional().transform(val => (val ? parseInt(val, 10) : 20)).pipe(z.number().min(1).max(100)),
@@ -23,4 +30,5 @@ export const listSuppliersQuerySchema = z.object({
 
 export type CreateSupplierInput = z.infer<typeof createSupplierSchema>
 export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>
+export type LinkSupplierStockInput = z.infer<typeof linkSupplierStockSchema>
 export type ListSuppliersQuery = z.infer<typeof listSuppliersQuerySchema>

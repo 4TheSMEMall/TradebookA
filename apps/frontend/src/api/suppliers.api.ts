@@ -1,5 +1,5 @@
 import { apiClient } from './client'
-import type { CreateSupplierDTO, CursorPaginatedResponse, SupplierDTO, UpdateSupplierDTO } from '@tradebook/shared-types'
+import type { CreateSupplierDTO, CursorPaginatedResponse, LinkSupplierStockDTO, SupplierDTO, SupplierStockLinkDTO, UpdateSupplierDTO } from '@tradebook/shared-types'
 
 export const suppliersApi = {
   sync: async (data: CreateSupplierDTO) => {
@@ -14,6 +14,21 @@ export const suppliersApi = {
 
   update: async (id: string, data: UpdateSupplierDTO) => {
     const res = await apiClient.patch<{ data: { updated: boolean } }>(`/suppliers/${id}`, data)
+    return res.data.data
+  },
+
+  listStockLinks: async (id: string) => {
+    const res = await apiClient.get<{ data: SupplierStockLinkDTO[] }>(`/suppliers/${id}/stock-links`)
+    return res.data.data
+  },
+
+  linkStockItem: async (id: string, data: LinkSupplierStockDTO) => {
+    const res = await apiClient.post<{ data: SupplierStockLinkDTO }>(`/suppliers/${id}/stock-links`, data)
+    return res.data.data
+  },
+
+  unlinkStockItem: async (id: string, stockItemId: string) => {
+    const res = await apiClient.delete<{ data: { deleted: boolean } }>(`/suppliers/${id}/stock-links/${stockItemId}`)
     return res.data.data
   },
 

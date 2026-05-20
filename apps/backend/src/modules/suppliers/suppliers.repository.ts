@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../../prisma/client'
-import { CreateSupplierInput, ListSuppliersQuery, UpdateSupplierInput } from './suppliers.schema'
+import { CreateSupplierInput, LinkSupplierStockInput, ListSuppliersQuery, UpdateSupplierInput } from './suppliers.schema'
 
 const supplierSelect = {
   id: true,
@@ -11,6 +11,35 @@ const supplierSelect = {
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.SupplierSelect
+
+const supplierStockLinkSelect = {
+  id: true,
+  supplierId: true,
+  stockItemId: true,
+  isPreferred: true,
+  lastCostPrice: true,
+  note: true,
+  createdAt: true,
+  updatedAt: true,
+  supplier: {
+    select: {
+      id: true,
+      name: true,
+      phoneNumber: true,
+    },
+  },
+  stockItem: {
+    select: {
+      id: true,
+      itemName: true,
+      quantity: true,
+      unitName: true,
+      unitPrice: true,
+      costPrice: true,
+      lowStockThreshold: true,
+    },
+  },
+} as const
 
 export const suppliersRepository = {
   async upsert(traderId: string, input: CreateSupplierInput) {
@@ -82,5 +111,60 @@ export const suppliersRepository = {
 
   async delete(id: string, traderId: string) {
     return prisma.supplier.deleteMany({ where: { id, traderId } })
+  },
+
+  async findStockLinks(supplierId: string, traderId: string) {
+    return (prisma as any).supplierStockLink.findMany({
+      where: { supplierId, traderId },
+      select: supplierStockLinkSelect,
+      orderBy: [{ isPreferred: 'desc' }, { updatedAt: 'desc' }],
+    })
+  },
+
+  async linkStockItem(supplierId: string, traderId: string, input: LinkSupplierStockInput) {
+    return prisma.$transaction(async (tx) => {
+      const [supplier, stockItem] = await Promise.all([
+        tx.supplier.findFirst({ where: { id: supplierId, traderId }, select: { id: true } }),
+        tx.stockItem.findFirst({ where: { id: input.stockItemId, traderId }, select: { id: true } }),
+      ])
+
+      if (!supplier || !stockItem) return null
+
+      if (input.isPreferred) {
+        await (tx as any).supplierStockLink.updateMany({
+          where: { traderId, stockItemId: input.stockItemId },
+          data: { isPreferred: false },
+        })
+      }
+
+      return (tx as any).supplierStockLink.upsert({
+        where: {
+          supplierId_stockItemId: {
+            supplierId,
+            stockItemId: input.stockItemId,
+          },
+        },
+        create: {
+          traderId,
+          supplierId,
+          stockItemId: input.stockItemId,
+          isPreferred: input.isPreferred,
+          lastCostPrice: input.lastCostPrice != null ? new Prisma.Decimal(input.lastCostPrice) : null,
+          note: input.note?.trim() || null,
+        },
+        update: {
+          isPreferred: input.isPreferred,
+          ...(input.lastCostPrice !== undefined ? { lastCostPrice: input.lastCostPrice != null ? new Prisma.Decimal(input.lastCostPrice) : null } : {}),
+          ...(input.note !== undefined ? { note: input.note?.trim() || null } : {}),
+        },
+        select: supplierStockLinkSelect,
+      })
+    })
+  },
+
+  async unlinkStockItem(supplierId: string, stockItemId: string, traderId: string) {
+    return (prisma as any).supplierStockLink.deleteMany({
+      where: { supplierId, stockItemId, traderId },
+    })
   },
 }
